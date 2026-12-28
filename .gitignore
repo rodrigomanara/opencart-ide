@@ -1,3 +1,5 @@
 /vendor/
 /nbproject/
 /upload/
+/.idea
+/graft

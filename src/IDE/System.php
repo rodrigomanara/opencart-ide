@@ -3,26 +3,33 @@
 namespace IDE;
 
 /**
+ * Finds the services stored in the registry: $this->db, $this->config, $this->cart...
+ *
  * @author Rodrigo Manara <me@rodrigomanara.co.uk>
  */
-Class System extends AbstractBuilder implements InterfaceBuilder {
+class System extends AbstractBuilder {
 
-    public function init() {
-        // no recursive search
-        $this->depth = true;
+    /** Files which do not match the registry key, null when they are never in the registry */
+    private const KEYS = [
+        // engine
+        'loader'     => 'load',
+        'action'     => null,
+        'controller' => null,
+        'model'      => null,
+        'proxy'      => null,
+        'registry'   => null,
+        'router'     => null,
+        // library
+        'api'        => null,
+        'curl'       => null,
+        'image'      => null,
+        'mail'       => null,
+        'pagination' => null,
+    ];
 
-        //find all files
-        $this->getFiles();
+    protected bool $flat = true;
 
-        $build_list = array();
-        foreach ($this->path as $path) {
-
-            $build_list[] = $this->getModel($this->getClassName($this->getContent($path)));
-        
-        }
-        
-        return $build_list;
+    protected function getKey(string $route): ?string {
+        return array_key_exists($route, self::KEYS) ? self::KEYS[$route] : $route;
     }
-
-
 }

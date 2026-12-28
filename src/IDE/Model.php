@@ -1,24 +1,16 @@
 <?php
 
 namespace IDE;
+
 /**
+ * Finds the models reachable through $this->model_*
+ *
  * @author Rodrigo Manara <me@rodrigomanara.co.uk>
  */
+class Model extends AbstractBuilder {
 
-Class Model extends AbstractBuilder implements InterfaceBuilder{
-
-    public function init() {
-
-        //find all files
-        $this->getFiles();
-
-        $build_list = array();
-        foreach ($this->path as $path) {
- 
-            $build_list[] = $this->getModel($this->getClassName($this->getContent($path)) , $path);
-        }
-         
-        return $build_list;
+    protected function getKey(string $route): ?string {
+        // Same rule as Loader::model()
+        return 'model_' . str_replace('/', '_', $route);
     }
-
 }

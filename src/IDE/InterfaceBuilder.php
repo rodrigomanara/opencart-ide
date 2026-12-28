@@ -5,17 +5,18 @@ namespace IDE;
 /**
  * @author Rodrigo Manara <me@rodrigomanara.co.uk>
  */
-interface  InterfaceBuilder{
+interface InterfaceBuilder {
+
     /**
-     * init start the build
+     * Scan the configured paths.
+     *
+     * @return array<string, string[]> registry key => fully qualified class names
      */
-    public function init();
-    
+    public function init(): array;
+
     /**
-     * 
-     * @param string $path
+     * @param string $path   directory to scan
+     * @param string $prefix route prefix of the files found in it, e.g. extension/opencart/
      */
-    public function setPath($path);
-    
-    
+    public function setPath(string $path, string $prefix = ''): static;
 }

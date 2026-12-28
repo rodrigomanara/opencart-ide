@@ -7,116 +7,75 @@ use Symfony\Component\Finder\Finder;
 /**
  * @author Rodrigo Manara <me@rodrigomanara.co.uk>
  */
-abstract class AbstractBuilder {
+abstract class AbstractBuilder implements InterfaceBuilder {
 
-    protected $path = array();
-    protected $realPath = array();
-    protected $depth = false;
+    /** @var array<int, array{string, string}> directory and route prefix */
+    protected array $paths = [];
 
-    /**
-     * 
-     * @param type $path
-     */
-    public function setPath($path) {
-        $this->realPath[] = $path;
+    /** Only look at the files directly inside each path */
+    protected bool $flat = false;
+
+    public function setPath(string $path, string $prefix = ''): static {
+        $this->paths[] = [$path, $prefix];
+
         return $this;
     }
 
-    /**
-     * 
-     */
-    protected function getFiles() {
+    public function init(): array {
+        $list = [];
 
-        foreach ($this->realPath as $path) {
-            $find = new Finder();
-            $find->files()->name('*.php')->in($path);
-
-            if ($this->depth)
-                $find->depth('== 0');
-
-            foreach ($find as $file) {
-                array_push($this->path, $file->getRealPath());
+        foreach ($this->paths as [$path, $prefix]) {
+            // Which directories exist depends on the OpenCart version
+            if (!is_dir($path)) {
+                continue;
             }
-        }
-        return $this;
-    }
 
-    /**
-     * 
-     * @param type $classname
-     * @return string
-     */
-    protected function getModel($classname, $path = null) {
+            $finder = (new Finder())->files()->name('*.php')->in($path)->sortByName();
 
-        if (is_null($classname) or empty($classname)) {
-            return '';
-        }
-        $result = array();
+            if ($this->flat) {
+                $finder->depth('== 0');
+            }
 
-        if (isset($classname['model'])) {
-            $parts = explode("model", $path);
+            foreach ($finder as $file) {
+                $route = substr(str_replace('\\', '/', $file->getRelativePathname()), 0, -strlen('.php'));
+                $key = $this->getKey($prefix . $route);
+                $class = $this->getClassName($file->getContents());
 
-            if (isset($parts[1])) {
-                $combine = array();
-                $combine[] = "model";
-                $parts = explode(DIRECTORY_SEPARATOR, $parts[1]);
- 
-                foreach ($parts as $part) { 
-                    $combine[] = strtolower($part);
+                if ($key === null || $class === null) {
+                    continue;
+                }
+
+                if (!in_array($class, $list[$key] ?? [], true)) {
+                    $list[$key][] = $class;
                 }
             }
-
-            $result['method'] = $classname['model'];
- 
-            $type = "$" . implode("_", str_replace(".php", "", $combine));
-            $result['type'] = str_replace("__", "_", str_replace("/" , "_" , $type) );
-        } 
- 
- 
-        if (isset($classname['class'])) {
-
-            $result['method'] = $classname['class'];
-            $result['type'] = "$" . strtolower($classname['class']);
         }
 
-
-
-        return $result;
-    }
- 
-    /**
-     * 
-     * @param type $path
-     * @return type
-     */ 
-    protected function getContent($path) {
-        $content = file_get_contents($path);
-        return $content;
+        return $list;
     }
 
     /**
-     * 
-     * @param type $path
-     * @return type
+     * @param string $route prefix and path of the file relative to the scanned directory, without extension
+     *
+     * @return string|null the registry key, or null to skip the file
      */
-    protected function getClassName($content) {
+    abstract protected function getKey(string $route): ?string;
 
-
-        if (is_null($content) or empty($content)) {
-            return '';
+    /**
+     * Fully qualified name of the class declared in the given source. OpenCart 4
+     * classes are namespaced, OpenCart 3 ones are mostly global.
+     */
+    protected function getClassName(string $content): ?string {
+        if (!preg_match('/^\s*(?:(?:abstract|final|readonly)\s+)*class\s+(\w+)/mi', $content, $class)) {
+            return null;
         }
 
-        preg_match("/class\s(.*)\sextends/", $content, $matches);
-        preg_match("/class\s(.*)\s{/", $content, $matches_1);
+        $namespace = '';
 
-        $classname = array();
-        if (isset($matches[1]) && !empty($matches[1])) {
-            $classname['model'] = $matches[1];
-        } else if (!isset($classname['model']) && isset($matches_1[1]) && !empty($matches_1[1])) {
-            $classname['class'] = $matches_1[1];
+        if (preg_match('/^\s*(?:<\?php\s+)?namespace\s+([\w\\\\]+)\s*[;{]/mi', $content, $match)) {
+            $namespace = '\\' . $match[1];
         }
 
-        return $classname;
+        return $namespace . '\\' . $class[1];
     }
-
 }

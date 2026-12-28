@@ -2,40 +2,58 @@
 
 namespace IDE;
 
-use IDE\Model;
-use IDE\System;
-use IDE\Writer;
+use Composer\Factory;
 use Composer\Script\Event;
 
 /**
- * Description of Installer
+ * Composer script which documents the magic properties of OpenCart
  *
  * @author Rodrigo Manara <me@rodrigomanara.co.uk>
  */
 class Installer {
 
-    public static function Init(Event $event) {
+    public static function Init(Event $event): void {
+        $root = dirname(realpath(Factory::getComposerFile()) ?: getcwd() . '/composer.json');
 
-	    $vendor_absolute_path =  $event->getComposer()->getConfig()->get('vendor-dir', 0);
-	    $vendor_path =  $event->getComposer()->getConfig()->get('vendor-dir', 1);
-	    $dir =  strstr($vendor_absolute_path, $vendor_path, true);
- 
+        // The upload directory only exists in the OpenCart repository layout
+        $dir = is_dir($root . '/upload/system/engine') ? $root . '/upload' : $root;
+
+        try {
+            self::build($dir);
+        } catch (\RuntimeException $e) {
+            // IDE hints are never worth failing a composer install
+            $event->getIO()->writeError('<warning>opencart-ide: ' . $e->getMessage() . '</warning>');
+        }
+    }
+
+    /**
+     * @param string $dir directory which contains the catalog and system directories
+     *
+     * @throws \RuntimeException
+     */
+    public static function build(string $dir): void {
         $model = new Model();
 
-        $result_model = $model
-                ->setPath($dir . "upload" . DIRECTORY_SEPARATOR . "admin" . DIRECTORY_SEPARATOR . "model")
-                ->setPath($dir . "upload" . DIRECTORY_SEPARATOR . "catalog" . DIRECTORY_SEPARATOR . "model")
-                ->init();
+        // The admin directory is often renamed, so look for any application
+        foreach (glob($dir . '/*/model', GLOB_ONLYDIR) ?: [] as $path) {
+            if (basename(dirname($path)) !== 'install') {
+                $model->setPath($path);
+            }
+        }
 
-        $engine = new System();
-        $result_negine = $engine->setPath($dir . "upload" . DIRECTORY_SEPARATOR . "system" . DIRECTORY_SEPARATOR . "library")
-                ->init();
+        // OpenCart 4 extensions: extension/<code>/<application>/model
+        foreach (glob($dir . '/extension/*/*/model', GLOB_ONLYDIR) ?: [] as $path) {
+            $model->setPath($path, 'extension/' . basename(dirname($path, 2)) . '/');
+        }
 
-        $default = array(
-            array('method' => 'Loader', 'type' => '$load'),
-        );
-        $merge = array_merge($result_model, $result_negine, $default);
+        $system = (new System())
+            ->setPath($dir . '/system/engine')
+            ->setPath($dir . '/system/library')
+            ->setPath($dir . '/system/library/cart');
 
-        new Writer($merge, $dir . "upload/system/engine/controller.php");
+        $list = array_merge($system->init(), $model->init());
+
+        new Writer($list, $dir . '/system/engine/controller.php');
+        new Writer($list, $dir . '/system/engine/model.php');
     }
 }
